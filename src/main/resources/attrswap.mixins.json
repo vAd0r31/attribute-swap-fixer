@@ -1,0 +1,8 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "dev.attrswap.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"mixins": ["PacketMixin", "AttackMixin"],
+	"injectors": { "defaultRequire": 0 }
+}

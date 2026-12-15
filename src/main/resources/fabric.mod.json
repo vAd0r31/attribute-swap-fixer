@@ -1,0 +1,13 @@
+{
+	"schemaVersion": 1,
+	"id": "attrswap",
+	"version": "${version}",
+	"name": "Attribute Swap",
+	"description": "Server-side: brings back attribute swapping (swap hotbar slot and hit in the same tick).",
+	"authors": ["V31GamesMC"],
+	"license": "CC0-1.0",
+	"environment": "*",
+	"entrypoints": { "main": ["dev.attrswap.AttrSwap"] },
+	"mixins": ["attrswap.mixins.json"],
+	"depends": { "fabricloader": ">=0.19.3", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" }
+}
