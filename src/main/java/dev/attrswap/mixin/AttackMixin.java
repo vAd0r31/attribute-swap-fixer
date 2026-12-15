@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.Mixin;
 public abstract class AttackMixin {
     @WrapMethod(method = "attack", require = 0)
     private void attrswap$attack(Entity target, Operation<Void> original) {
-        if ((Object) this instanceof ServerPlayer sp) AttrSwap.around(sp, () -> original.call(target));
+        if ((Object) this instanceof ServerPlayer sp) AttrSwap.around(sp, "attack", () -> original.call(target));
         else original.call(target);
     }
 }

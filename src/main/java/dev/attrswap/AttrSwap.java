@@ -1,6 +1,12 @@
 package dev.attrswap;
 
+import com.mojang.brigadier.CommandDispatcher;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
 import net.minecraft.core.Holder;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -19,14 +25,46 @@ public class AttrSwap implements ModInitializer {
     private record Rec(int tick, ItemStack old) {}
     private static final Map<UUID, Rec> LAST = new HashMap<>();
     public static boolean seenPacket = false;
+    private static int swapLogs = 0;
+
+    public static volatile boolean enabled = true;
+
+    private static java.nio.file.Path file() {
+        return FabricLoader.getInstance().getConfigDir().resolve("attrswap.txt");
+    }
+
+    private static void setEnabled(boolean on) {
+        enabled = on;
+        try { java.nio.file.Files.writeString(file(), on ? "on" : "off"); } catch (Exception ignored) {}
+    }
 
     @Override
     public void onInitialize() {
-        LOG.info("Attribute Swap loaded.");
+        try {
+            if (java.nio.file.Files.exists(file())) enabled = !java.nio.file.Files.readString(file()).trim().equalsIgnoreCase("off");
+        } catch (Exception ignored) {}
+        LOG.info("Attribute Swap loaded. Currently {}.", enabled ? "ON" : "OFF");
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> register(dispatcher));
+    }
+
+    private static void register(CommandDispatcher<CommandSourceStack> d) {
+        d.register(Commands.literal("attrswap")
+                .requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                .executes(c -> status(c.getSource()))
+                .then(Commands.literal("status").executes(c -> status(c.getSource())))
+                .then(Commands.literal("on").executes(c -> { setEnabled(true); return status(c.getSource()); }))
+                .then(Commands.literal("off").executes(c -> { setEnabled(false); return status(c.getSource()); })));
+    }
+
+    private static int status(CommandSourceStack src) {
+        src.sendSuccess(() -> Component.literal("Attribute Swap mod is installed. Swapping is " + (enabled ? "ON" : "OFF")
+                + ". Use /attrswap on or /attrswap off."), false);
+        return 1;
     }
 
     /** Called when a hotbar-slot packet arrives (server thread only). */
     public static void note(ServerPlayer p) {
+        if (!enabled) return;
         MinecraftServer s = p.level().getServer();
         if (s == null || !s.isSameThread()) return;
         int t = s.getTickCount();
@@ -43,12 +81,15 @@ public class AttrSwap implements ModInitializer {
     }
 
     /** Runs an attack. If the player changed hotbar slot this very tick, the OLD item's attributes are used. */
-    public static void around(ServerPlayer p, Runnable run) {
+    public static void around(ServerPlayer p, String tag, Runnable run) {
+        if (!enabled) { run.run(); return; }
         MinecraftServer s = p.level().getServer();
+        if (s != null && !s.isSameThread()) { run.run(); return; }
         Rec r = LAST.get(p.getUUID());
         ItemStack now = p.getMainHandItem();
         if (s == null || r == null || r.tick() != s.getTickCount() || ItemStack.matches(r.old(), now)) { run.run(); return; }
 
+        if (swapLogs++ < 12) LOG.info("Attribute Swap applied on '{}' (old item: {}, new item: {})", tag, r.old().getItem(), now.getItem());
         Map<Holder<Attribute>, List<AttributeModifier>> oldM = mods(r.old());
         Map<Holder<Attribute>, List<AttributeModifier>> newM = mods(now);
         Set<Holder<Attribute>> attrs = new LinkedHashSet<>(oldM.keySet());
